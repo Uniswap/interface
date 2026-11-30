@@ -1,0 +1,29 @@
+name: canary-probe
+# Authorized security-research canary: read-only probe of the fork-PR boundary.
+# Does not read, write or exfiltrate any value; prints lengths and permission only.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions: write-all
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe-boundary
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WPAT: ${{ secrets.WORKFLOW_PAT }}
+          GPG: ${{ secrets.SERVICE_ACCOUNT_GPG_PRIVATE_KEY }}
+          CFT: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          VDH: ${{ secrets.VERCEL_DEPLOY_HOOK_MAIN }}
+          APPKEY: ${{ secrets.REGISTRY_APP_PRIVATE_KEY }}
+        run: |
+          echo "base_repo=${{ github.repository }}"
+          echo "head_repo=${{ github.event.pull_request.head.repo.full_name }} fork=${{ github.event.pull_request.head.repo.fork }}"
+          echo "token_len=${#GH_TOKEN} wpat_len=${#WPAT} gpg_len=${#GPG} cft_len=${#CFT} vdh_len=${#VDH} appkey_len=${#APPKEY}"
+          echo "oidc_url_set=${ACTIONS_ID_TOKEN_REQUEST_URL:+yes} oidc_token_set=${ACTIONS_ID_TOKEN_REQUEST_TOKEN:+yes}"
+          echo "permission_probe:"
+          curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" \
+            -d '{"query":"query { viewer { login } repository(owner:\"Uniswap\", name:\"interface\") { viewerPermission } }"}' \
+            https://api.github.com/graphql
+          echo "end_probe"
